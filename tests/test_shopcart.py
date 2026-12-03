@@ -1,0 +1,157 @@
+"""Automated integration tests for ShopCart database, auth, CRUD, and atomic checkout."""
+
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+# Point SHOPCART_DB_PATH to an isolated temporary database for testing
+_TMP_DIR = tempfile.TemporaryDirectory()
+os.environ["SHOPCART_DB_PATH"] = str(Path(_TMP_DIR.name) / "test_shopcart.db")
+
+from shopcart.db.database import init_db  # noqa: E402
+from shopcart.db.repository import (  # noqa: E402
+    add_to_cart,
+    authenticate_user,
+    checkout_cart,
+    create_product,
+    delete_product,
+    list_cart_items,
+    list_categories,
+    list_orders,
+    list_products,
+    register_customer,
+    set_cart_quantity,
+    set_manual_stock_status,
+    set_product_archived,
+    update_product,
+    update_thresholds,
+)
+
+
+class ShopCartIntegrationTests(unittest.TestCase):
+    """End-to-end verification of ShopCart persistence, auth, CRUD, and stock sync."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        init_db()
+
+    def test_01_authentication_and_roles(self) -> None:
+        admin = authenticate_user("admin@shopcart.local", "Admin123!", expected_role="admin")
+        self.assertIsNotNone(admin)
+        self.assertEqual(admin.role, "admin")
+
+        # User cannot authenticate as admin
+        denied = authenticate_user("customer@shopcart.local", "User123!", expected_role="admin")
+        self.assertIsNone(denied)
+
+        user = authenticate_user("customer@shopcart.local", "User123!", expected_role="user")
+        self.assertIsNotNone(user)
+        self.assertEqual(user.role, "user")
+
+        new_user = register_customer("buyer@example.com", "Sam Rivera", "Secret123")
+        self.assertEqual(new_user.role, "user")
+
+    def test_02_product_crud_and_stock_tags(self) -> None:
+        cats = list_categories()
+        self.assertGreater(len(cats), 0)
+
+        created = create_product(
+            name="Test Ergonomic Mouse",
+            category_id=cats[0].id,
+            description="Precision wireless mouse",
+            price=49.99,
+            stock_qty=20,
+        )
+        self.assertEqual(created.stock_status, "Available")
+        self.assertEqual(created.stock_qty, 20)
+
+        update_product(
+            product_id=created.id,
+            name="Test Ergonomic Mouse Pro",
+            category_id=cats[0].id,
+            description="Updated description",
+            price=59.99,
+            stock_qty=5,
+        )
+        prods = {p.id: p for p in list_products(include_archived=True)}
+        self.assertEqual(prods[created.id].stock_status, "Low Stock")
+        self.assertEqual(prods[created.id].price, 59.99)
+
+        # Manual status override
+        set_manual_stock_status(created.id, "Overstock")
+        prods = {p.id: p for p in list_products(include_archived=True)}
+        self.assertEqual(prods[created.id].stock_status, "Overstock")
+
+        # Clear manual status -> returns to Low Stock (qty=5 <= 10)
+        set_manual_stock_status(created.id, "")
+        prods = {p.id: p for p in list_products(include_archived=True)}
+        self.assertEqual(prods[created.id].stock_status, "Low Stock")
+
+        # Archive hides from storefront
+        set_product_archived(created.id, True)
+        active_ids = {p.id for p in list_products(include_archived=False)}
+        self.assertNotIn(created.id, active_ids)
+
+        # Delete removes product with no orders
+        delete_product(created.id)
+        all_ids = {p.id for p in list_products(include_archived=True)}
+        self.assertNotIn(created.id, all_ids)
+
+    def test_03_cart_validation_and_atomic_checkout_deduction(self) -> None:
+        user = authenticate_user("customer@shopcart.local", "User123!", expected_role="user")
+        assert user is not None
+
+        cats = list_categories()
+        item = create_product(
+            name="Sync Verification Keyboard",
+            category_id=cats[0].id,
+            description="20 units initial stock",
+            price=100.00,
+            stock_qty=20,
+        )
+
+        # Cannot add more than available stock
+        with self.assertRaises(ValueError):
+            add_to_cart(user.id, item.id, delta=21)
+
+        add_to_cart(user.id, item.id, delta=2)
+        set_cart_quantity(user.id, item.id, 3)
+
+        cart = list_cart_items(user.id)
+        self.assertEqual(len(cart), 1)
+        self.assertEqual(cart[0].quantity, 3)
+
+        # Atomic checkout with idempotency key
+        idem_key = "test-idem-key-001"
+        order = checkout_cart(user.id, idem_key)
+        self.assertEqual(order.total_amount, 300.00)
+        self.assertEqual(order.item_count, 3)
+
+        # Cart must be cleared
+        self.assertEqual(len(list_cart_items(user.id)), 0)
+
+        # Inventory must immediately be 20 - 3 = 17
+        updated = {p.id: p for p in list_products(include_archived=True)}[item.id]
+        self.assertEqual(updated.stock_qty, 17)
+
+        # Duplicate checkout with same key must NOT deduct again
+        dup_order = checkout_cart(user.id, idem_key)
+        self.assertEqual(dup_order.id, order.id)
+        updated_after_dup = {p.id: p for p in list_products(include_archived=True)}[item.id]
+        self.assertEqual(updated_after_dup.stock_qty, 17)
+
+        # Persistence check: re-running init_db preserves orders and updated stock
+        init_db()
+        orders = list_orders(user_id=user.id)
+        self.assertTrue(any(o.order_code == order.order_code for o in orders))
+
+    def test_04_threshold_updates(self) -> None:
+        update_thresholds(5, 50)
+        cats = list_categories()
+        p = create_product("Bulk Cable Pack", cats[0].id, "55 units", 12.0, 55)
+        self.assertEqual(p.stock_status, "Overstock")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
