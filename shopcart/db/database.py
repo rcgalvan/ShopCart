@@ -153,7 +153,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
             INSERT INTO users (email, full_name, password_hash, role, created_at)
             VALUES (?, ?, ?, 'admin', ?);
             """,
-            ("admin@shopcart.local", "Alex Morgan", hash_password("Admin123!"), now),
+            ("admin@shopcart.local", "Rica Ilao", hash_password("Admin123!"), now),
         )
         conn.execute(
             """
@@ -162,6 +162,11 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
             """,
             ("customer@shopcart.local", "Jordan Lee", hash_password("User123!"), now),
         )
+
+    # Ensure existing admin account display name is updated without altering email/password/role
+    conn.execute(
+        "UPDATE users SET full_name = 'Rica Ilao' WHERE lower(email) = 'admin@shopcart.local' AND role = 'admin' AND full_name != 'Rica Ilao';"
+    )
 
     cat_count = conn.execute("SELECT COUNT(*) FROM categories;").fetchone()[0]
     if cat_count == 0:

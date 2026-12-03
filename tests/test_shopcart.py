@@ -40,6 +40,7 @@ class ShopCartIntegrationTests(unittest.TestCase):
         admin = authenticate_user("admin@shopcart.local", "Admin123!", expected_role="admin")
         self.assertIsNotNone(admin)
         self.assertEqual(admin.role, "admin")
+        self.assertEqual(admin.full_name, "Rica Ilao")
 
         # User cannot authenticate as admin
         denied = authenticate_user("customer@shopcart.local", "User123!", expected_role="admin")
