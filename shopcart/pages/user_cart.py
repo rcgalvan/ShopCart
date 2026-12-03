@@ -4,33 +4,67 @@ import reflex as rx
 
 from shopcart import styles
 from shopcart.components import app_shell, checkout_confirm_modal, stock_status_badge
+from shopcart.components.safe_image import product_img
 from shopcart.db.models import CartItemRecord
 from shopcart.state.storefront_state import StorefrontState
 
 
 def _cart_item_row(item: CartItemRecord) -> rx.Component:
+    show_thumb = (item.image_url != "") & (
+        ~StorefrontState.failed_image_ids.contains(item.product_id)
+    )
     return rx.box(
         rx.flex(
-            rx.vstack(
-                rx.hstack(
-                    rx.text(item.product_name, font_size="15px", font_weight="600", color=styles.INK),
-                    stock_status_badge(item.stock_status),
-                    spacing="2",
-                    align="center",
-                    flex_wrap="wrap",
+            rx.hstack(
+                rx.cond(
+                    show_thumb,
+                    rx.center(
+                        product_img(
+                            src=item.image_url,
+                            alt=item.product_name,
+                            on_error=lambda: StorefrontState.mark_image_failed(item.product_id),
+                        ),
+                        width="52px",
+                        height="52px",
+                        padding="4px",
+                        border_radius="8px",
+                        background_color=styles.SURFACE,
+                        border=f"1px solid {styles.LINE2}",
+                        flex_shrink="0",
+                    ),
+                    rx.center(
+                        rx.icon(tag="package", size=20, color=styles.BRAND),
+                        width="52px",
+                        height="52px",
+                        border_radius="8px",
+                        background_color=styles.TINT,
+                        border=f"1px solid {styles.LINE2}",
+                        flex_shrink="0",
+                    ),
                 ),
-                rx.text(
-                    item.category_name,
-                    " · ",
-                    item.unit_price_display,
-                    " each · ",
-                    item.available_stock,
-                    " available in stock",
-                    font_size="12px",
-                    color=styles.MUTED,
+                rx.vstack(
+                    rx.hstack(
+                        rx.text(item.product_name, font_size="15px", font_weight="600", color=styles.INK),
+                        stock_status_badge(item.stock_status),
+                        spacing="2",
+                        align="center",
+                        flex_wrap="wrap",
+                    ),
+                    rx.text(
+                        item.category_name,
+                        " · ",
+                        item.unit_price_display,
+                        " each · ",
+                        item.available_stock,
+                        " available in stock",
+                        font_size="12px",
+                        color=styles.MUTED,
+                    ),
+                    spacing="1",
+                    align="start",
                 ),
-                spacing="1",
-                align="start",
+                spacing="3",
+                align="center",
             ),
             rx.hstack(
                 # Quantity controls

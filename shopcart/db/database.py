@@ -189,7 +189,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Compact 75% tactile wireless mechanical keyboard with aluminum frame and USB-C charging.",
                 129.00,
                 20,
-                "",
+                "https://attackshark.com.ph/cdn/shop/files/X66_e7a2dfde-d1c4-425a-b02c-a2f7a2302531.jpg?v=1776667387&width=2048",
                 "",
             ),
             (
@@ -198,7 +198,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Over-ear wireless headphones with 40-hour battery life and multipoint Bluetooth.",
                 199.50,
                 8,
-                "",
+                "https://luxurylaunches.com/wp-content/uploads/2012/12/dr-dre-headphones-2.jpg",
                 "",
             ),
             (
@@ -207,7 +207,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "4K HDMI, Gigabit Ethernet, 100W PD pass-through, and SD/microSD card reader.",
                 54.00,
                 135,
-                "",
+                "https://m.media-amazon.com/images/I/61QbS525pgL.jpg",
                 "",
             ),
             (
@@ -216,7 +216,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Precision-machined riser with silicone pads and ventilated cooling cutout.",
                 48.00,
                 34,
-                "",
+                "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS1s3tot947bQ0VdySao8Arsluh5wltlMvuCdEs0V0CRWjLF8mrPcIW-b6S&s=10",
                 "",
             ),
             (
@@ -225,7 +225,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Dimmable stepless color-temperature LED lamp with weighted base.",
                 64.00,
                 6,
-                "",
+                "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSEHurqcKaeDQ9ACZgK4vpPHyZrRMVkNyJTbcN6sLtLVw&s=10",
                 "",
             ),
             (
@@ -234,7 +234,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Double-wall vacuum-insulated matte tumbler with leak-resistant lid.",
                 28.50,
                 115,
-                "",
+                "https://camelbak.ph/cdn/shop/files/Shopify_20oz_ALL.png?v=1752290349",
                 "",
             ),
             (
@@ -243,7 +243,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Three-piece stackable desk tray set for cables, pens, and notebooks.",
                 36.00,
                 22,
-                "",
+                "https://m.media-amazon.com/images/I/71sOAjiZ8eL._AC_UF894,1000_QL80_.jpg",
                 "",
             ),
             (
@@ -252,7 +252,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Factory-calibrated 4K UHD display with USB-C 65W power delivery and height-adjustable stand.",
                 389.00,
                 0,
-                "",
+                "https://www.lg.com/content/dam/channel/wcms/ph/images/monitors/27up850n-w_aph_eacm_ph_c/large02.jpg?w=800",
                 "",
             ),
         ]
@@ -263,4 +263,21 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?);
             """,
             [(n, cid, d, p, q, img, ms, now, now) for n, cid, d, p, q, img, ms in starter_products],
+        )
+
+    # Backfill starter product image URLs on existing databases if currently empty
+    starter_images = {
+        "27-Inch 4K IPS Monitor": "https://www.lg.com/content/dam/channel/wcms/ph/images/monitors/27up850n-w_aph_eacm_ph_c/large02.jpg?w=800",
+        "Modular Felt Desk Organizer": "https://m.media-amazon.com/images/I/71sOAjiZ8eL._AC_UF894,1000_QL80_.jpg",
+        "Insulated Stainless Tumbler 20oz": "https://camelbak.ph/cdn/shop/files/Shopify_20oz_ALL.png?v=1752290349",
+        "LED Task Desk Lamp": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSEHurqcKaeDQ9ACZgK4vpPHyZrRMVkNyJTbcN6sLtLVw&s=10",
+        "Ergonomic Aluminum Laptop Stand": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS1s3tot947bQ0VdySao8Arsluh5wltlMvuCdEs0V0CRWjLF8mrPcIW-b6S&s=10",
+        "USB-C 8-in-1 Docking Hub": "https://m.media-amazon.com/images/I/61QbS525pgL.jpg",
+        "Noise-Canceling Studio Headphones": "https://luxurylaunches.com/wp-content/uploads/2012/12/dr-dre-headphones-2.jpg",
+        "Wireless Mechanical Keyboard": "https://attackshark.com.ph/cdn/shop/files/X66_e7a2dfde-d1c4-425a-b02c-a2f7a2302531.jpg?v=1776667387&width=2048",
+    }
+    for prod_name, img_url in starter_images.items():
+        conn.execute(
+            "UPDATE products SET image_url = ? WHERE name = ? AND (image_url IS NULL OR image_url = '');",
+            (img_url, prod_name),
         )

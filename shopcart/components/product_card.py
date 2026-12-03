@@ -4,46 +4,59 @@ import reflex as rx
 
 from shopcart import styles
 from shopcart.components.badges import stock_status_badge
+from shopcart.components.safe_image import product_img
 from shopcart.db.models import ProductRecord
 from shopcart.state.storefront_state import StorefrontState
 
 
+def _fallback_banner(category_name: rx.Var[str] | str) -> rx.Component:
+    return rx.center(
+        rx.vstack(
+            rx.icon(tag="package", size=32, color=styles.BRAND),
+            rx.text(
+                category_name,
+                font_size="11px",
+                font_weight="600",
+                color=styles.BRAND,
+                text_transform="uppercase",
+                letter_spacing="0.05em",
+            ),
+            spacing="2",
+            align="center",
+        ),
+        width="100%",
+        height="156px",
+        border_radius="8px",
+        background=f"linear-gradient(135deg, {styles.TINT} 0%, {styles.PAPER} 100%)",
+        border=f"1px solid {styles.LINE2}",
+    )
+
+
 def product_card(product: ProductRecord) -> rx.Component:
     """Render a responsive HemoPatH-styled product card for the customer storefront."""
+    show_image = (product.image_url != "") & (
+        ~StorefrontState.failed_image_ids.contains(product.id)
+    )
     return rx.box(
         rx.vstack(
             # Product image or clean fallback icon banner
             rx.cond(
-                product.image_url != "",
-                rx.image(
-                    src=product.image_url,
-                    alt=product.name,
-                    width="100%",
-                    height="156px",
-                    object_fit="cover",
-                    border_radius="8px",
-                    border=f"1px solid {styles.LINE2}",
-                ),
+                show_image,
                 rx.center(
-                    rx.vstack(
-                        rx.icon(tag="package", size=32, color=styles.BRAND),
-                        rx.text(
-                            product.category_name,
-                            font_size="11px",
-                            font_weight="600",
-                            color=styles.BRAND,
-                            text_transform="uppercase",
-                            letter_spacing="0.05em",
-                        ),
-                        spacing="2",
-                        align="center",
+                    product_img(
+                        src=product.image_url,
+                        alt=product.name,
+                        on_error=lambda: StorefrontState.mark_image_failed(product.id),
                     ),
                     width="100%",
                     height="156px",
+                    padding="10px",
                     border_radius="8px",
-                    background=f"linear-gradient(135deg, {styles.TINT} 0%, {styles.PAPER} 100%)",
+                    background_color=styles.SURFACE,
                     border=f"1px solid {styles.LINE2}",
+                    overflow="hidden",
                 ),
+                _fallback_banner(product.category_name),
             ),
             # Category & Stock Status
             rx.hstack(

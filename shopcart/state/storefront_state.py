@@ -45,6 +45,11 @@ class StorefrontState(rx.State):
     checkout_modal_open: bool = False
     last_confirmed_order: Optional[OrderRecord] = None
     checkout_idempotency_key: str = ""
+    failed_image_ids: list[int] = []
+
+    def mark_image_failed(self, product_id: int) -> None:
+        if product_id not in self.failed_image_ids:
+            self.failed_image_ids = self.failed_image_ids + [product_id]
 
     def set_search_query(self, value: str) -> None:
         self.search_query = value

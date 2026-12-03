@@ -4,6 +4,7 @@ import reflex as rx
 
 from shopcart import styles
 from shopcart.components.badges import stock_status_badge
+from shopcart.components.safe_image import product_img
 from shopcart.state.inventory_state import InventoryState
 from shopcart.state.storefront_state import StorefrontState
 
@@ -225,6 +226,24 @@ def product_detail_modal() -> rx.Component:
                         width="100%",
                     ),
                     rx.dialog.title(prod.name, color=styles.INK, font_weight="700"),
+                    rx.cond(
+                        (prod.image_url != "") & (~StorefrontState.failed_image_ids.contains(prod.id)),
+                        rx.center(
+                            product_img(
+                                src=prod.image_url,
+                                alt=prod.name,
+                                on_error=lambda: StorefrontState.mark_image_failed(prod.id),
+                            ),
+                            width="100%",
+                            height="180px",
+                            padding="10px",
+                            border_radius="8px",
+                            background_color=styles.SURFACE,
+                            border=f"1px solid {styles.LINE2}",
+                            overflow="hidden",
+                        ),
+                        rx.fragment(),
+                    ),
                     rx.text(
                         prod.description,
                         font_size="14px",
