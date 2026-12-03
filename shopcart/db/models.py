@@ -42,6 +42,8 @@ class ProductRecord:
     is_archived: bool
     created_at: str
     updated_at: str
+    rating: float = 0.0
+    review_count: int = 0
 
 
 @dataclass

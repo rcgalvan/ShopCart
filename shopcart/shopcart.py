@@ -13,6 +13,7 @@ from shopcart.pages import (
     user_orders_page,
     user_storefront_page,
 )
+from shopcart.realtime import sse_product_events
 
 # Initialize database schema and seed demo data on startup
 init_db()
@@ -34,3 +35,6 @@ app.add_page(admin_orders_page, route="/admin/orders", title="ShopCart Admin | O
 app.add_page(user_storefront_page, route="/store", title="ShopCart | Storefront")
 app.add_page(user_cart_page, route="/cart", title="ShopCart | Shopping Cart")
 app.add_page(user_orders_page, route="/orders", title="ShopCart | My Orders")
+
+# Authenticated Real-Time SSE Endpoint
+app._api.add_route("/api/events/products", sse_product_events, methods=["GET"])

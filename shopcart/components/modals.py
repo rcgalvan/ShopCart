@@ -4,6 +4,7 @@ import reflex as rx
 
 from shopcart import styles
 from shopcart.components.badges import stock_status_badge
+from shopcart.components.quantity_stepper import quantity_stepper
 from shopcart.components.safe_image import product_img
 from shopcart.state.inventory_state import InventoryState
 from shopcart.state.storefront_state import StorefrontState
@@ -206,7 +207,7 @@ def delete_confirm_modal() -> rx.Component:
 
 
 def product_detail_modal() -> rx.Component:
-    """User storefront modal displaying full product details."""
+    """User Quick View modal displaying larger image, description, price, stock, and qty selector."""
     prod = StorefrontState.selected_product
     return rx.dialog.root(
         rx.dialog.content(
@@ -218,28 +219,28 @@ def product_detail_modal() -> rx.Component:
                             prod.category_name,
                             font_size="12px",
                             font_weight="600",
-                            color=styles.BRAND,
+                            color=styles.PRIMARY,
                             text_transform="uppercase",
                         ),
-                        stock_status_badge(prod.stock_status),
+                        stock_status_badge(prod.stock_status, prod.stock_qty),
                         justify="between",
                         width="100%",
                     ),
-                    rx.dialog.title(prod.name, color=styles.INK, font_weight="700"),
+                    rx.dialog.title(prod.name, color="var(--ink, #142440)", font_weight="700"),
                     rx.cond(
                         (prod.image_url != "") & (~StorefrontState.failed_image_ids.contains(prod.id)),
                         rx.center(
                             product_img(
                                 src=prod.image_url,
-                                alt=prod.name,
+                                alt=f"{prod.name} quick view photo",
                                 on_error=lambda: StorefrontState.mark_image_failed(prod.id),
                             ),
                             width="100%",
-                            height="180px",
-                            padding="10px",
+                            height="220px",
+                            padding="12px",
                             border_radius="8px",
-                            background_color=styles.SURFACE,
-                            border=f"1px solid {styles.LINE2}",
+                            background_color="var(--image-bg, #f8fafc)",
+                            border="1px solid var(--line2, #edf0f5)",
                             overflow="hidden",
                         ),
                         rx.fragment(),
@@ -247,31 +248,32 @@ def product_detail_modal() -> rx.Component:
                     rx.text(
                         prod.description,
                         font_size="14px",
-                        color=styles.INK2,
+                        color="var(--ink2, #3b4d68)",
                         line_height="1.6",
                     ),
                     rx.hstack(
                         rx.vstack(
-                            rx.text("Unit Price", font_size="11px", color=styles.MUTED),
+                            rx.text("Unit Price", font_size="11px", color="var(--muted, #52637d)"),
                             rx.text(
                                 prod.price_display,
                                 font_family=styles.FONT_MONO,
-                                font_size="20px",
-                                font_weight="600",
-                                color=styles.INK,
+                                font_size="22px",
+                                font_weight="700",
+                                color="var(--ink, #142440)",
+                                class_name="sc-price",
                             ),
                             spacing="0",
                             align="start",
                         ),
                         rx.vstack(
-                            rx.text("Available Stock", font_size="11px", color=styles.MUTED),
+                            rx.text("Available Stock", font_size="11px", color="var(--muted, #52637d)"),
                             rx.text(
                                 prod.stock_qty,
                                 " units",
                                 font_family=styles.FONT_MONO,
-                                font_size="16px",
+                                font_size="15px",
                                 font_weight="600",
-                                color=styles.INK2,
+                                color="var(--ink2, #3b4d68)",
                             ),
                             spacing="0",
                             align="end",
@@ -280,10 +282,21 @@ def product_detail_modal() -> rx.Component:
                         width="100%",
                         padding="12px",
                         border_radius="8px",
-                        background_color=styles.PAPER,
-                        border=f"1px solid {styles.LINE}",
+                        background_color="var(--paper, #eff2f7)",
+                        border="1px solid var(--line, #dbe1ea)",
                     ),
                     rx.hstack(
+                        rx.cond(
+                            prod.stock_qty > 0,
+                            quantity_stepper(
+                                quantity=StorefrontState.quick_view_qty,
+                                max_qty=prod.stock_qty,
+                                on_decrement=StorefrontState.decrement_quick_view_qty,
+                                on_increment=StorefrontState.increment_quick_view_qty,
+                            ),
+                            rx.fragment(),
+                        ),
+                        rx.spacer(),
                         rx.button(
                             "Close",
                             on_click=StorefrontState.close_product_detail,
@@ -293,16 +306,18 @@ def product_detail_modal() -> rx.Component:
                         rx.button(
                             rx.hstack(
                                 rx.icon(tag="shopping-cart", size=15),
-                                rx.text("Add to Cart"),
+                                rx.text(
+                                    rx.cond(prod.stock_qty > 0, "Add to Cart", "Out of stock")
+                                ),
                                 spacing="2",
                                 align="center",
                             ),
-                            on_click=lambda: StorefrontState.add_product_to_cart(prod.id),
+                            on_click=StorefrontState.add_quick_view_to_cart,
                             disabled=prod.stock_qty <= 0,
                             style=styles.PRIMARY_BUTTON_STYLE,
                             padding="8px 18px",
                         ),
-                        justify="end",
+                        align="center",
                         spacing="2",
                         width="100%",
                     ),
@@ -311,11 +326,12 @@ def product_detail_modal() -> rx.Component:
                 ),
                 rx.fragment(),
             ),
-            max_width="480px",
-            background_color=styles.SURFACE,
+            max_width="500px",
+            background_color="var(--surface, #ffffff)",
             border_radius="12px",
         ),
         open=StorefrontState.detail_modal_open,
+        on_open_change=lambda o: rx.cond(o, rx.noop(), StorefrontState.close_product_detail()),
     )
 
 

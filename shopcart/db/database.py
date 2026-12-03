@@ -8,6 +8,7 @@ import sqlite3
 from typing import Iterator
 
 from shopcart.auth.security import hash_password
+from shopcart.config import DEFAULT_LOW_STOCK_THRESHOLD, DEFAULT_OVERSTOCK_THRESHOLD
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "shopcart.db"
 
@@ -75,8 +76,31 @@ def init_db() -> None:
                 image_url TEXT NOT NULL DEFAULT '',
                 manual_status TEXT NOT NULL DEFAULT '',
                 is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+                rating REAL NOT NULL DEFAULT 0.0,
+                review_count INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+            """
+        )
+        # Safe column migration for existing databases
+        cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(products);").fetchall()
+        }
+        if "rating" not in cols:
+            conn.execute("ALTER TABLE products ADD COLUMN rating REAL NOT NULL DEFAULT 0.0;")
+        if "review_count" not in cols:
+            conn.execute("ALTER TABLE products ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0;")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS wishlist_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                UNIQUE(user_id, product_id)
             );
             """
         )
@@ -135,8 +159,8 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
     """Seed default thresholds, demo accounts, categories, and starter products."""
     now = _utc_now()
 
-    low_thresh = os.getenv("SHOPCART_LOW_STOCK_THRESHOLD", "10")
-    over_thresh = os.getenv("SHOPCART_OVERSTOCK_THRESHOLD", "100")
+    low_thresh = str(DEFAULT_LOW_STOCK_THRESHOLD)
+    over_thresh = str(DEFAULT_OVERSTOCK_THRESHOLD)
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('low_stock_threshold', ?);",
         (low_thresh,),

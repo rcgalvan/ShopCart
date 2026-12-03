@@ -14,19 +14,24 @@ from shopcart.db.repository import (  # noqa: E402
     add_to_cart,
     authenticate_user,
     checkout_cart,
+    clamp_cart_to_stock,
+    compute_stock_status,
     create_product,
     delete_product,
     list_cart_items,
     list_categories,
     list_orders,
     list_products,
+    list_wishlist_ids,
     register_customer,
     set_cart_quantity,
     set_manual_stock_status,
     set_product_archived,
+    toggle_wishlist,
     update_product,
     update_thresholds,
 )
+from shopcart.realtime import create_stream_token, verify_stream_token  # noqa: E402
 
 
 class ShopCartIntegrationTests(unittest.TestCase):
@@ -152,6 +157,39 @@ class ShopCartIntegrationTests(unittest.TestCase):
         cats = list_categories()
         p = create_product("Bulk Cable Pack", cats[0].id, "55 units", 12.0, 55)
         self.assertEqual(p.stock_status, "Overstock")
+
+    def test_05_stock_badge_logic_wishlist_cart_clamping_and_sse_token(self) -> None:
+        # Stock status threshold rules
+        self.assertEqual(compute_stock_status(0, "", 10, 100), "Out of Stock")
+        self.assertEqual(compute_stock_status(1, "", 10, 100), "Low Stock")
+        self.assertEqual(compute_stock_status(10, "", 10, 100), "Low Stock")
+        self.assertEqual(compute_stock_status(11, "", 10, 100), "Available")
+        self.assertEqual(compute_stock_status(100, "", 10, 100), "Overstock")
+
+        user = authenticate_user("customer@shopcart.local", "User123!", expected_role="user")
+        assert user is not None
+        cats = list_categories()
+        item = create_product("Clamp Test Speaker", cats[0].id, "Portable speaker", 1500.0, 10)
+
+        # Wishlist persistence
+        self.assertTrue(toggle_wishlist(user.id, item.id))
+        self.assertIn(item.id, list_wishlist_ids(user.id))
+        self.assertFalse(toggle_wishlist(user.id, item.id))
+        self.assertNotIn(item.id, list_wishlist_ids(user.id))
+
+        # Cart clamping when admin reduces stock below cart quantity
+        add_to_cart(user.id, item.id, delta=6)
+        update_product(item.id, item.name, cats[0].id, item.description, item.price, 3)
+        notices = clamp_cart_to_stock(user.id)
+        self.assertEqual(len(notices), 1)
+        self.assertIn("Only 3 left", notices[0])
+        cart = list_cart_items(user.id)
+        self.assertEqual(cart[0].quantity, 3)
+
+        # SSE stream token verification
+        tok = create_stream_token(user.id, "user")
+        self.assertEqual(verify_stream_token(tok), (user.id, "user"))
+        self.assertIsNone(verify_stream_token(tok + "tampered"))
 
 
 if __name__ == "__main__":

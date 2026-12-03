@@ -5,7 +5,9 @@ import sqlite3
 from typing import Optional
 
 from shopcart.auth.security import hash_password, verify_password
+from shopcart.config import DEFAULT_LOW_STOCK_THRESHOLD, DEFAULT_OVERSTOCK_THRESHOLD
 from shopcart.db.database import get_connection
+from shopcart.realtime import publish_product_event
 from shopcart.utils import format_php
 from shopcart.db.models import (
     CartItemRecord,
@@ -46,7 +48,9 @@ def get_thresholds() -> tuple[int, int]:
             "SELECT key, value FROM settings WHERE key IN ('low_stock_threshold', 'overstock_threshold');"
         ).fetchall()
     mapping = {r["key"]: int(r["value"]) for r in rows}
-    return mapping.get("low_stock_threshold", 10), mapping.get("overstock_threshold", 100)
+    return mapping.get("low_stock_threshold", DEFAULT_LOW_STOCK_THRESHOLD), mapping.get(
+        "overstock_threshold", DEFAULT_OVERSTOCK_THRESHOLD
+    )
 
 
 def update_thresholds(low_threshold: int, over_threshold: int) -> None:
@@ -192,6 +196,8 @@ def _row_to_product(row: sqlite3.Row, low_t: int, over_t: int) -> ProductRecord:
         is_archived=bool(row["is_archived"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        rating=float(row["rating"]) if "rating" in row.keys() else 0.0,
+        review_count=int(row["review_count"]) if "review_count" in row.keys() else 0,
     )
 
 
@@ -268,7 +274,18 @@ def create_product(
             raise
 
     low_t, over_t = get_thresholds()
-    return _row_to_product(row, low_t, over_t)
+    created = _row_to_product(row, low_t, over_t)
+    publish_product_event(
+        "product:updated",
+        {
+            "productId": created.id,
+            "stock": created.stock_qty,
+            "price": created.price,
+            "isArchived": created.is_archived,
+            "updatedAt": created.updated_at,
+        },
+    )
+    return created
 
 
 def update_product(
@@ -320,6 +337,20 @@ def update_product(
             conn.execute("ROLLBACK;")
             raise
 
+    publish_product_event(
+        "product:updated",
+        {
+            "productId": product_id,
+            "stock": int(stock_qty),
+            "price": round(float(price), 2),
+            "updatedAt": now,
+        },
+    )
+    publish_product_event(
+        "stock:updated",
+        {"productId": product_id, "stock": int(stock_qty), "updatedAt": now},
+    )
+
 
 def set_product_archived(product_id: int, archived: bool) -> None:
     """Archive or restore a product."""
@@ -337,6 +368,11 @@ def set_product_archived(product_id: int, archived: bool) -> None:
         except Exception:
             conn.execute("ROLLBACK;")
             raise
+
+    publish_product_event(
+        "product:updated",
+        {"productId": product_id, "isArchived": archived, "updatedAt": now},
+    )
 
 
 def delete_product(product_id: int) -> None:
@@ -360,20 +396,31 @@ def delete_product(product_id: int) -> None:
             conn.execute("ROLLBACK;")
             raise
 
+    publish_product_event(
+        "product:updated",
+        {"productId": product_id, "deleted": True, "updatedAt": _utc_now()},
+    )
+
 
 def set_manual_stock_status(product_id: int, manual_status: str) -> None:
     """Set or clear a manual stock status override on a product."""
+    now = _utc_now()
     with get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE;")
         try:
             conn.execute(
                 "UPDATE products SET manual_status = ?, updated_at = ? WHERE id = ?;",
-                (manual_status, _utc_now(), product_id),
+                (manual_status, now, product_id),
             )
             conn.execute("COMMIT;")
         except Exception:
             conn.execute("ROLLBACK;")
             raise
+
+    publish_product_event(
+        "product:updated",
+        {"productId": product_id, "manualStatus": manual_status, "updatedAt": now},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +666,22 @@ def checkout_cart(user_id: int, idempotency_key: str) -> OrderRecord:
             conn.execute("ROLLBACK;")
             raise
 
+    for item in cart_rows:
+        new_stock = int(item["stock_qty"]) - int(item["quantity"])
+        publish_product_event(
+            "stock:updated",
+            {"productId": item["product_id"], "stock": new_stock, "updatedAt": now},
+        )
+        publish_product_event(
+            "product:updated",
+            {
+                "productId": item["product_id"],
+                "stock": new_stock,
+                "price": float(item["price"]),
+                "updatedAt": now,
+            },
+        )
+
     order = get_order_by_id(order_id)
     assert order is not None
     return order
@@ -701,3 +764,82 @@ def list_orders(user_id: Optional[int] = None) -> list[OrderRecord]:
         else:
             rows = conn.execute("SELECT * FROM orders ORDER BY id DESC;").fetchall()
         return _build_order_records(conn, rows)
+
+
+# ---------------------------------------------------------------------------
+# Wishlist & Live Cart Clamping
+# ---------------------------------------------------------------------------
+
+
+def list_wishlist_ids(user_id: int) -> list[int]:
+    """Return product IDs saved to the user's wishlist."""
+    if user_id <= 0:
+        return []
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT product_id FROM wishlist_items WHERE user_id = ? ORDER BY id DESC;",
+            (user_id,),
+        ).fetchall()
+    return [int(r["product_id"]) for r in rows]
+
+
+def toggle_wishlist(user_id: int, product_id: int) -> bool:
+    """Toggle a product in the user's wishlist; returns True if now wishlisted."""
+    now = _utc_now()
+    with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE;")
+        try:
+            existing = conn.execute(
+                "SELECT id FROM wishlist_items WHERE user_id = ? AND product_id = ?;",
+                (user_id, product_id),
+            ).fetchone()
+            if existing:
+                conn.execute("DELETE FROM wishlist_items WHERE id = ?;", (existing["id"],))
+                added = False
+            else:
+                conn.execute(
+                    "INSERT INTO wishlist_items (user_id, product_id, created_at) VALUES (?, ?, ?);",
+                    (user_id, product_id, now),
+                )
+                added = True
+            conn.execute("COMMIT;")
+        except Exception:
+            conn.execute("ROLLBACK;")
+            raise
+    return added
+
+
+def clamp_cart_to_stock(user_id: int) -> list[str]:
+    """Clamp or remove cart items if live stock dropped or product became unavailable."""
+    if user_id <= 0:
+        return []
+    notices: list[str] = []
+    with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE;")
+        try:
+            rows = conn.execute(
+                """
+                SELECT ci.id, ci.product_id, ci.quantity, p.name, p.stock_qty, p.is_archived
+                FROM cart_items ci
+                JOIN products p ON p.id = ci.product_id
+                WHERE ci.user_id = ?;
+                """,
+                (user_id,),
+            ).fetchall()
+            for r in rows:
+                qty = int(r["quantity"])
+                avail = int(r["stock_qty"])
+                if r["is_archived"] == 1 or avail <= 0:
+                    conn.execute("DELETE FROM cart_items WHERE id = ?;", (r["id"],))
+                    notices.append(f"{r['name']} is no longer available and was removed from your cart.")
+                elif qty > avail:
+                    conn.execute(
+                        "UPDATE cart_items SET quantity = ? WHERE id = ?;",
+                        (avail, r["id"]),
+                    )
+                    notices.append(f"Only {avail} left of {r['name']}, we updated your cart.")
+            conn.execute("COMMIT;")
+        except Exception:
+            conn.execute("ROLLBACK;")
+            raise
+    return notices
