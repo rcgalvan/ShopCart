@@ -162,6 +162,7 @@ def app_shell(
     active_path: str,
     *children: rx.Component,
     header_action: rx.Component | None = None,
+    header_center: rx.Component | None = None,
 ) -> rx.Component:
     """Responsive HemoPatH-styled dashboard shell for Admin and User portals."""
     nav_items = (
@@ -213,32 +214,51 @@ def app_shell(
                         spacing="0",
                         align="start",
                     ),
+                    header_center if header_center is not None else rx.fragment(),
                     rx.hstack(
                         header_action if header_action is not None else rx.fragment(),
                         rx.cond(
                             role == "user",
-                            rx.link(
+                            rx.hstack(
                                 rx.hstack(
-                                    rx.icon(tag="shopping-cart", size=16, color=styles.BRAND),
+                                    rx.icon(tag="user", size=14, color=styles.INK2),
                                     rx.text(
-                                        "Cart (",
-                                        StorefrontState.cart_count,
-                                        ")",
-                                        font_family=styles.FONT_MONO,
+                                        AuthState.current_user_name,
                                         font_size="13px",
                                         font_weight="600",
                                         color=styles.INK,
+                                        white_space="nowrap",
                                     ),
-                                    spacing="2",
+                                    spacing="1",
                                     align="center",
-                                    padding_x="12px",
-                                    padding_y="7px",
-                                    border_radius="8px",
-                                    background_color=styles.TINT,
-                                    border="1px solid #c3d4ee",
+                                    display=rx.breakpoints(initial="none", sm="flex"),
                                 ),
-                                href="/cart",
-                                underline="none",
+                                rx.link(
+                                    rx.hstack(
+                                        rx.icon(tag="shopping-cart", size=16, color=styles.BRAND),
+                                        rx.text(
+                                            "Cart (",
+                                            StorefrontState.cart_count,
+                                            ")",
+                                            font_family=styles.FONT_MONO,
+                                            font_size="13px",
+                                            font_weight="600",
+                                            color=styles.INK,
+                                            white_space="nowrap",
+                                        ),
+                                        spacing="2",
+                                        align="center",
+                                        padding_x="12px",
+                                        padding_y="7px",
+                                        border_radius="8px",
+                                        background_color=styles.TINT,
+                                        border="1px solid #c3d4ee",
+                                    ),
+                                    href="/cart",
+                                    underline="none",
+                                ),
+                                spacing="3",
+                                align="center",
                             ),
                             rx.fragment(),
                         ),
@@ -256,6 +276,8 @@ def app_shell(
                     ),
                     justify="between",
                     align="center",
+                    gap="14px",
+                    flex_wrap="wrap",
                     width="100%",
                 ),
                 # Mobile horizontal navigation bar
