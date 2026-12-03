@@ -4,6 +4,7 @@ import reflex as rx
 
 from shopcart.db.database import init_db
 from shopcart.db.models import CategoryRecord, OrderRecord, ProductRecord
+from shopcart.utils import format_php
 from shopcart.db.repository import (
     create_product,
     delete_product,
@@ -136,7 +137,7 @@ class InventoryState(rx.State):
     @rx.var
     def total_inventory_value_display(self) -> str:
         total = sum(p.price * p.stock_qty for p in self.active_products)
-        return f"${total:,.2f}"
+        return format_php(total)
 
     @rx.var
     def total_available_units(self) -> int:
@@ -161,7 +162,7 @@ class InventoryState(rx.State):
     @rx.var
     def total_revenue_display(self) -> str:
         total = sum(o.total_amount for o in self.orders)
-        return f"${total:,.2f}"
+        return format_php(total)
 
     @rx.var
     def recent_orders(self) -> list[OrderRecord]:

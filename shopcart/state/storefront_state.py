@@ -6,6 +6,7 @@ import uuid
 import reflex as rx
 
 from shopcart.db.database import init_db
+from shopcart.utils import format_php
 from shopcart.db.models import (
     CartItemRecord,
     CategoryRecord,
@@ -113,11 +114,11 @@ class StorefrontState(rx.State):
 
     @rx.var
     def cart_subtotal_display(self) -> str:
-        return f"${self.cart_subtotal:,.2f}"
+        return format_php(self.cart_subtotal)
 
     @rx.var
     def cart_total_display(self) -> str:
-        return f"${self.cart_subtotal:,.2f}"
+        return format_php(self.cart_subtotal)
 
     @rx.var
     def active_products_count(self) -> int:

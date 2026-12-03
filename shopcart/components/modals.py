@@ -81,7 +81,7 @@ def product_form_modal() -> rx.Component:
                 ),
                 rx.grid(
                     rx.vstack(
-                        rx.text("Price (USD) *", font_size="12px", font_weight="600", color=styles.INK2),
+                        rx.text("Price (PHP) *", font_size="12px", font_weight="600", color=styles.INK2),
                         rx.input(
                             value=InventoryState.form_price,
                             on_change=InventoryState.set_form_price,

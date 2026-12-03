@@ -104,7 +104,8 @@ def _cart_item_row(item: CartItemRecord) -> rx.Component:
                     font_size="15px",
                     font_weight="600",
                     color=styles.INK,
-                    min_width="88px",
+                    min_width="108px",
+                    white_space="nowrap",
                     text_align="right",
                 ),
                 rx.button(

@@ -104,9 +104,11 @@ def product_card(product: ProductRecord) -> rx.Component:
                 rx.text(
                     product.price_display,
                     font_family=styles.FONT_MONO,
-                    font_size="18px",
+                    font_size="17px",
                     font_weight="600",
                     color=styles.INK,
+                    white_space="nowrap",
+                    flex_shrink="0",
                 ),
                 rx.text(
                     product.stock_qty,
@@ -114,6 +116,7 @@ def product_card(product: ProductRecord) -> rx.Component:
                     font_family=styles.FONT_MONO,
                     font_size="12px",
                     color=styles.MUTED,
+                    white_space="nowrap",
                 ),
                 justify="between",
                 align="center",

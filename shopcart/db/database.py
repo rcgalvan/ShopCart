@@ -187,7 +187,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Wireless Mechanical Keyboard",
                 cat_map["Electronics"],
                 "Compact 75% tactile wireless mechanical keyboard with aluminum frame and USB-C charging.",
-                129.00,
+                7500.00,
                 20,
                 "https://attackshark.com.ph/cdn/shop/files/X66_e7a2dfde-d1c4-425a-b02c-a2f7a2302531.jpg?v=1776667387&width=2048",
                 "",
@@ -196,7 +196,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Noise-Canceling Studio Headphones",
                 cat_map["Electronics"],
                 "Over-ear wireless headphones with 40-hour battery life and multipoint Bluetooth.",
-                199.50,
+                11500.00,
                 8,
                 "https://luxurylaunches.com/wp-content/uploads/2012/12/dr-dre-headphones-2.jpg",
                 "",
@@ -205,7 +205,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "USB-C 8-in-1 Docking Hub",
                 cat_map["Accessories"],
                 "4K HDMI, Gigabit Ethernet, 100W PD pass-through, and SD/microSD card reader.",
-                54.00,
+                3150.00,
                 135,
                 "https://m.media-amazon.com/images/I/61QbS525pgL.jpg",
                 "",
@@ -214,7 +214,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Ergonomic Aluminum Laptop Stand",
                 cat_map["Office & Desk"],
                 "Precision-machined riser with silicone pads and ventilated cooling cutout.",
-                48.00,
+                2800.00,
                 34,
                 "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS1s3tot947bQ0VdySao8Arsluh5wltlMvuCdEs0V0CRWjLF8mrPcIW-b6S&s=10",
                 "",
@@ -223,7 +223,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "LED Task Desk Lamp",
                 cat_map["Home & Living"],
                 "Dimmable stepless color-temperature LED lamp with weighted base.",
-                64.00,
+                3700.00,
                 6,
                 "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSEHurqcKaeDQ9ACZgK4vpPHyZrRMVkNyJTbcN6sLtLVw&s=10",
                 "",
@@ -232,7 +232,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Insulated Stainless Tumbler 20oz",
                 cat_map["Home & Living"],
                 "Double-wall vacuum-insulated matte tumbler with leak-resistant lid.",
-                28.50,
+                1650.00,
                 115,
                 "https://camelbak.ph/cdn/shop/files/Shopify_20oz_ALL.png?v=1752290349",
                 "",
@@ -241,7 +241,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "Modular Felt Desk Organizer",
                 cat_map["Storage"],
                 "Three-piece stackable desk tray set for cables, pens, and notebooks.",
-                36.00,
+                2100.00,
                 22,
                 "https://m.media-amazon.com/images/I/71sOAjiZ8eL._AC_UF894,1000_QL80_.jpg",
                 "",
@@ -250,7 +250,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
                 "27-Inch 4K IPS Monitor",
                 cat_map["Electronics"],
                 "Factory-calibrated 4K UHD display with USB-C 65W power delivery and height-adjustable stand.",
-                389.00,
+                22500.00,
                 0,
                 "https://www.lg.com/content/dam/channel/wcms/ph/images/monitors/27up850n-w_aph_eacm_ph_c/large02.jpg?w=800",
                 "",
@@ -265,7 +265,7 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
             [(n, cid, d, p, q, img, ms, now, now) for n, cid, d, p, q, img, ms in starter_products],
         )
 
-    # Backfill starter product image URLs on existing databases if currently empty
+    # Backfill starter product image URLs and PHP prices on existing databases if unmigrated
     starter_images = {
         "27-Inch 4K IPS Monitor": "https://www.lg.com/content/dam/channel/wcms/ph/images/monitors/27up850n-w_aph_eacm_ph_c/large02.jpg?w=800",
         "Modular Felt Desk Organizer": "https://m.media-amazon.com/images/I/71sOAjiZ8eL._AC_UF894,1000_QL80_.jpg",
@@ -280,4 +280,20 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
         conn.execute(
             "UPDATE products SET image_url = ? WHERE name = ? AND (image_url IS NULL OR image_url = '');",
             (img_url, prod_name),
+        )
+
+    starter_php_prices = {
+        "27-Inch 4K IPS Monitor": (389.00, 22500.00),
+        "Modular Felt Desk Organizer": (36.00, 2100.00),
+        "Insulated Stainless Tumbler 20oz": (28.50, 1650.00),
+        "LED Task Desk Lamp": (64.00, 3700.00),
+        "Ergonomic Aluminum Laptop Stand": (48.00, 2800.00),
+        "USB-C 8-in-1 Docking Hub": (54.00, 3150.00),
+        "Noise-Canceling Studio Headphones": (199.50, 11500.00),
+        "Wireless Mechanical Keyboard": (129.00, 7500.00),
+    }
+    for prod_name, (old_usd, new_php) in starter_php_prices.items():
+        conn.execute(
+            "UPDATE products SET price = ? WHERE name = ? AND price = ?;",
+            (new_php, prod_name, old_usd),
         )

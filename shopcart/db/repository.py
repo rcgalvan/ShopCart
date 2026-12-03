@@ -6,6 +6,7 @@ from typing import Optional
 
 from shopcart.auth.security import hash_password, verify_password
 from shopcart.db.database import get_connection
+from shopcart.utils import format_php
 from shopcart.db.models import (
     CartItemRecord,
     CategoryRecord,
@@ -182,12 +183,12 @@ def _row_to_product(row: sqlite3.Row, low_t: int, over_t: int) -> ProductRecord:
         category_name=row["category_name"],
         description=row["description"],
         price=price,
-        price_display=f"${price:,.2f}",
+        price_display=format_php(price),
         stock_qty=qty,
         image_url=row["image_url"] or "",
         manual_status=manual,
         stock_status=status,
-        inventory_value_display=f"${price * qty:,.2f}",
+        inventory_value_display=format_php(price * qty),
         is_archived=bool(row["is_archived"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -413,12 +414,12 @@ def list_cart_items(user_id: int) -> list[CartItemRecord]:
                 category_name=r["category_name"],
                 image_url=r["image_url"] or "",
                 unit_price=price,
-                unit_price_display=f"${price:,.2f}",
+                unit_price_display=format_php(price),
                 quantity=qty,
                 available_stock=avail,
                 stock_status=status,
                 line_total=line_total,
-                line_total_display=f"${line_total:,.2f}",
+                line_total_display=format_php(line_total),
             )
         )
     return items
@@ -648,10 +649,10 @@ def _build_order_records(conn: sqlite3.Connection, order_rows: list[sqlite3.Row]
             product_id=ir["product_id"],
             product_name=ir["product_name"],
             unit_price=unit_p,
-            unit_price_display=f"${unit_p:,.2f}",
+            unit_price_display=format_php(unit_p),
             quantity=int(ir["quantity"]),
             line_total=line_t,
-            line_total_display=f"${line_t:,.2f}",
+            line_total_display=format_php(line_t),
         )
         items_by_order.setdefault(ir["order_id"], []).append(rec)
 
@@ -670,7 +671,7 @@ def _build_order_records(conn: sqlite3.Connection, order_rows: list[sqlite3.Row]
                 customer_name=orow["customer_name"],
                 customer_email=orow["customer_email"],
                 total_amount=total_amt,
-                total_display=f"${total_amt:,.2f}",
+                total_display=format_php(total_amt),
                 item_count=item_count,
                 items_summary=summary,
                 status=orow["status"],

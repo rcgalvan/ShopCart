@@ -112,7 +112,7 @@ def admin_dashboard_page() -> rx.Component:
                     "Inventory Value",
                     InventoryState.total_inventory_value_display,
                     "Total active stock valuation",
-                    "dollar-sign",
+                    "banknote",
                     styles.OK,
                     styles.OK_TINT,
                 ),
