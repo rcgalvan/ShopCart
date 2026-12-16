@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: shopcart
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    envVars:
+      - key: SHOPCART_ENV
+        value: production
+      - key: SHOPCART_SERVE_STATIC
+        value: "1"
+      - key: SHOPCART_LOW_STOCK_THRESHOLD
+        value: "10"
+      - key: SHOPCART_OVERSTOCK_THRESHOLD
+        value: "100"
+      - key: SHOPCART_STREAM_SECRET
+        generateValue: true

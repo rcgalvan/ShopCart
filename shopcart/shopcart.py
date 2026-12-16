@@ -1,6 +1,11 @@
 """Main Reflex application entry point for ShopCart."""
 
+import os
+from pathlib import Path
+
 import reflex as rx
+from starlette.responses import FileResponse
+from starlette.staticfiles import StaticFiles
 
 from shopcart import styles
 from shopcart.db.database import init_db
@@ -38,3 +43,21 @@ app.add_page(user_orders_page, route="/orders", title="ShopCart | My Orders")
 
 # Authenticated Real-Time SSE Endpoint
 app._api.add_route("/api/events/products", sse_product_events, methods=["GET"])
+
+# Single-port container mode: serve exported React frontend from Starlette when enabled
+if os.getenv("SHOPCART_SERVE_STATIC") == "1":
+    _client_dir = Path(__file__).resolve().parents[1] / ".web" / "build" / "client"
+    if _client_dir.exists():
+        async def _spa_fallback(request):
+            req_path = request.path_params.get("full_path", "").lstrip("/")
+            candidate = _client_dir / req_path
+            if req_path and candidate.is_file():
+                return FileResponse(candidate)
+            route_index = _client_dir / req_path / "index.html"
+            if req_path and route_index.is_file():
+                return FileResponse(route_index)
+            return FileResponse(_client_dir / "index.html")
+
+        app._api.mount("/assets", StaticFiles(directory=str(_client_dir / "assets")), name="client_assets")
+        app._api.add_route("/", _spa_fallback, methods=["GET"])
+        app._api.add_route("/{full_path:path}", _spa_fallback, methods=["GET"])

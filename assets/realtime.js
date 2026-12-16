@@ -55,6 +55,9 @@
   }
 
   function resolveApiBase(apiUrl) {
+    if (window.location.port !== "3000" && window.location.hostname !== "localhost") {
+      return window.location.origin;
+    }
     if (apiUrl && apiUrl.trim()) {
       return apiUrl.replace(/\/+$/, "");
     }
