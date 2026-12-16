@@ -4,6 +4,7 @@ import reflex as rx
 
 from shopcart import styles
 from shopcart.state.auth_state import AuthState
+from shopcart.state.inventory_state import InventoryState
 from shopcart.state.storefront_state import StorefrontState
 
 
@@ -563,23 +564,24 @@ def app_shell(
             overflow="hidden",
             clip="rect(0, 0, 0, 0)",
         ),
-        # Hidden realtime sync trigger button wired to SSE events
-        rx.button(
-            "sync",
-            id="sc-realtime-sync-btn",
-            on_click=lambda: StorefrontState.sync_from_realtime(""),
-            display="none",
+        # Hidden realtime sync trigger buttons wired to SSE events
+        rx.cond(
+            role == "admin",
+            rx.button(
+                "sync",
+                id="sc-admin-sync-btn",
+                on_click=InventoryState.refresh_all,
+                display="none",
+            ),
+            rx.button(
+                "sync",
+                id="sc-realtime-sync-btn",
+                on_click=lambda: StorefrontState.sync_from_realtime(""),
+                display="none",
+            ),
         ),
-        # Client scripts for Fly-to-Cart WAAPI + SSE Realtime Sync
+        # Client scripts for Fly-to-Cart WAAPI + SSE Realtime Sync + Carousels
         rx.script(src="/fly_to_cart.js"),
         rx.script(src="/realtime.js"),
-        rx.cond(
-            StorefrontState.stream_token != "",
-            rx.script(
-                "window.shopcartRealtime && window.shopcartRealtime.connect('"
-                + StorefrontState.stream_token
-                + "');"
-            ),
-            rx.fragment(),
-        ),
+        rx.script(src="/carousels.js"),
     )

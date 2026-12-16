@@ -69,7 +69,11 @@ async def sse_product_events(request: Request):
     token = request.query_params.get("token", "")
     auth = verify_stream_token(token)
     if auth is None:
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+        return JSONResponse(
+            {"error": "Unauthorized"},
+            status_code=401,
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[str] = asyncio.Queue(maxsize=256)
@@ -98,5 +102,6 @@ async def sse_product_events(request: Request):
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
+            "Access-Control-Allow-Origin": "*",
         },
     )

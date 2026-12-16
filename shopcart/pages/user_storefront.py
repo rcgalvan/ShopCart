@@ -7,7 +7,9 @@ from shopcart.components import (
     app_shell,
     cart_drawer,
     checkout_confirm_modal,
+    hero_carousel,
     product_card,
+    product_carousel,
     product_detail_modal,
     product_list_row,
 )
@@ -288,6 +290,14 @@ def user_storefront_page() -> rx.Component:
             "Browse live catalog",
             "user",
             "/store",
+            # Hero Promo Carousel
+            hero_carousel(),
+            # Horizontal Product Carousel (4 desktop, 2 tablet, 1 mobile)
+            rx.cond(
+                StorefrontState.products.length() > 0,
+                product_carousel(StorefrontState.products),
+                rx.fragment(),
+            ),
             # Controls row: Category pills + Sort + Filter drawer + Grid/List toggle
             rx.flex(
                 rx.box(

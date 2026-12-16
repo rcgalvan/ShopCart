@@ -6,6 +6,7 @@
 
   let es = null;
   let activeToken = "";
+  let activeApiUrl = "";
   let backoffMs = BASE_BACKOFF_MS;
   let reconnectTimer = null;
   let pollTimer = null;
@@ -27,10 +28,14 @@
   }
 
   function triggerSync(payloadStr) {
-    const btn = document.getElementById("sc-realtime-sync-btn");
-    if (btn) {
-      btn.setAttribute("data-payload", payloadStr || "");
-      btn.click();
+    const userBtn = document.getElementById("sc-realtime-sync-btn");
+    if (userBtn) {
+      userBtn.setAttribute("data-payload", payloadStr || "");
+      userBtn.click();
+    }
+    const adminBtn = document.getElementById("sc-admin-sync-btn");
+    if (adminBtn) {
+      adminBtn.click();
     }
   }
 
@@ -49,13 +54,28 @@
     }
   }
 
-  function connect(token) {
-    if (!token || isClosing) return;
-    if (es && activeToken === token && es.readyState !== EventSource.CLOSED) {
+  function resolveApiBase(apiUrl) {
+    if (apiUrl && apiUrl.trim()) {
+      return apiUrl.replace(/\/+$/, "");
+    }
+    return `${window.location.protocol}//${window.location.hostname}:8000`;
+  }
+
+  function connect(token, apiUrl) {
+    if (!token) return;
+    isClosing = false;
+    const base = resolveApiBase(apiUrl || activeApiUrl);
+    if (
+      es &&
+      activeToken === token &&
+      activeApiUrl === base &&
+      es.readyState !== EventSource.CLOSED
+    ) {
       return;
     }
     disconnect(false);
     activeToken = token;
+    activeApiUrl = base;
     isClosing = false;
 
     if (typeof EventSource === "undefined") {
@@ -63,7 +83,7 @@
       return;
     }
 
-    const url = `/api/events/products?token=${encodeURIComponent(token)}`;
+    const url = `${base}/api/events/products?token=${encodeURIComponent(token)}`;
     es = new EventSource(url);
 
     es.addEventListener("connected", () => {
@@ -109,7 +129,7 @@
         backoffMs = Math.min(MAX_BACKOFF_MS, backoffMs * 2);
         reconnectTimer = window.setTimeout(() => {
           reconnectTimer = null;
-          connect(activeToken);
+          connect(activeToken, activeApiUrl);
         }, wait);
       }
     };
@@ -132,6 +152,10 @@
     connect,
     disconnect,
   };
+
+  if (window.__SC_PENDING_RT && window.__SC_PENDING_RT.token) {
+    connect(window.__SC_PENDING_RT.token, window.__SC_PENDING_RT.apiUrl);
+  }
 
   window.addEventListener("beforeunload", () => disconnect(true));
 

@@ -1,6 +1,7 @@
 """Admin inventory, stock monitoring, and order management state."""
 
 import reflex as rx
+from reflex.config import get_config
 
 from shopcart.db.database import init_db
 from shopcart.db.models import CategoryRecord, OrderRecord, ProductRecord
@@ -17,6 +18,7 @@ from shopcart.db.repository import (
     update_product,
     update_thresholds,
 )
+from shopcart.realtime import create_stream_token
 from shopcart.state.auth_state import AuthState
 
 
@@ -107,6 +109,12 @@ class InventoryState(rx.State):
         if guard is not None:
             return guard
         self.refresh_all()
+        token = create_stream_token(auth.current_user_id, auth.current_role)
+        api_url = (get_config().api_url or "http://localhost:8000").rstrip("/")
+        return rx.call_script(
+            f"window.__SC_PENDING_RT={{token:'{token}',apiUrl:'{api_url}'}};"
+            f"window.shopcartRealtime && window.shopcartRealtime.connect('{token}','{api_url}');"
+        )
 
     def refresh_all(self) -> None:
         """Reload all inventory, category, threshold, and order records from SQLite."""

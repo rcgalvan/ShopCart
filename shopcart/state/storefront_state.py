@@ -5,6 +5,7 @@ from typing import Optional
 import uuid
 
 import reflex as rx
+from reflex.config import get_config
 
 from shopcart.db.database import init_db
 from shopcart.db.models import (
@@ -144,6 +145,11 @@ class StorefrontState(rx.State):
             return guard
         self.stream_token = create_stream_token(auth.current_user_id, auth.current_role)
         self.refresh_storefront(auth.current_user_id)
+        api_url = (get_config().api_url or "http://localhost:8000").rstrip("/")
+        return rx.call_script(
+            f"window.__SC_PENDING_RT={{token:'{self.stream_token}',apiUrl:'{api_url}'}};"
+            f"window.shopcartRealtime && window.shopcartRealtime.connect('{self.stream_token}','{api_url}');"
+        )
 
     def refresh_storefront(self, user_id: int) -> None:
         """Reload active products, categories, wishlist, cart items, and user orders."""
