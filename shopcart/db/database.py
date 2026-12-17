@@ -151,6 +151,12 @@ def init_db() -> None:
             );
             """
         )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_order_items_product_id ON order_items(product_id);"
+        )
 
         _seed_defaults(conn)
 

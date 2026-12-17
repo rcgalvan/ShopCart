@@ -78,3 +78,15 @@ ShopCart/
 5. **Demo Accounts** (seeded automatically on first run):
    - **Admin**: `admin@shopcart.local` / `Admin123!`
    - **User**: `customer@shopcart.local` / `User123!`
+
+## Admin Analytics
+
+The `/admin/analytics` page provides Admin-only sales insights computed from `'Completed'` orders:
+
+- **Date Range Filtering**: `Today`, `7 days`, `30 days` (default), and `All time` with previous-period `%` comparison.
+- **KPIs & Charts**: Total Revenue (`₱`), Orders, Average Order Value, Items Sold, daily revenue area chart (empty days zero-filled), Top 5 Products by units sold, and Revenue by Category (`rx.recharts`).
+- **Tables & CSV Export**: Best Sellers, Zero-Sales Products, Top 5 Customers by spend, and **Download CSV** export.
+- **Optional Demo Order Seeder**:
+  ```powershell
+  python scripts/seed_demo_orders.py
+  ```

@@ -49,6 +49,7 @@ def _sidebar_content(role: str, active_path: str) -> rx.Component:
             ("Dashboard", "/admin", "layout-dashboard"),
             ("Inventory", "/admin/inventory", "boxes"),
             ("Orders", "/admin/orders", "receipt-text"),
+            ("Analytics", "/admin/analytics", "bar-chart-3"),
         ]
         if role == "admin"
         else [

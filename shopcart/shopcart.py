@@ -10,6 +10,7 @@ from starlette.staticfiles import StaticFiles
 from shopcart import styles
 from shopcart.db.database import init_db
 from shopcart.pages import (
+    admin_analytics_page,
     admin_dashboard_page,
     admin_inventory_page,
     admin_orders_page,
@@ -35,6 +36,7 @@ app.add_page(login_page, route="/login", title="ShopCart | Sign In")
 app.add_page(admin_dashboard_page, route="/admin", title="ShopCart Admin | Dashboard")
 app.add_page(admin_inventory_page, route="/admin/inventory", title="ShopCart Admin | Inventory")
 app.add_page(admin_orders_page, route="/admin/orders", title="ShopCart Admin | Orders")
+app.add_page(admin_analytics_page, route="/admin/analytics", title="ShopCart Admin | Analytics")
 
 # User Storefront & Cart Routes
 app.add_page(user_storefront_page, route="/store", title="ShopCart | Storefront")

@@ -95,3 +95,67 @@ class OrderRecord:
     status: str
     created_at: str
     items: list[OrderItemRecord] = field(default_factory=list)
+
+
+@dataclass
+class DailyRevenuePoint:
+    """Single day revenue and order count for time-series charting."""
+
+    date: str
+    revenue: float
+    orders: int
+
+
+@dataclass
+class ProductSalesRow:
+    """Aggregated sales metrics for a single product."""
+
+    product_id: int
+    product_name: str
+    category_name: str
+    units_sold: int
+    revenue: float
+    revenue_display: str
+
+
+@dataclass
+class CategoryRevenuePoint:
+    """Aggregated revenue and units sold for a product category."""
+
+    category: str
+    revenue: float
+    units_sold: int
+
+
+@dataclass
+class CustomerSpendRow:
+    """Aggregated spend and order count for a customer."""
+
+    user_id: int
+    customer_name: str
+    customer_email: str
+    orders_count: int
+    total_spend: float
+    total_spend_display: str
+
+
+@dataclass
+class AnalyticsSummary:
+    """Complete analytics payload for a selected date range."""
+
+    total_revenue: float
+    total_revenue_display: str
+    orders_count: int
+    avg_order_value: float
+    avg_order_value_display: str
+    items_sold: int
+    revenue_change_label: str
+    orders_change_label: str
+    aov_change_label: str
+    items_change_label: str
+    daily_revenue: list[DailyRevenuePoint]
+    top_products: list[ProductSalesRow]
+    category_revenue: list[CategoryRevenuePoint]
+    best_sellers: list[ProductSalesRow]
+    zero_sales_products: list[ProductSalesRow]
+    top_customers: list[CustomerSpendRow]

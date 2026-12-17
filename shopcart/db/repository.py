@@ -1,6 +1,6 @@
 """Transactional repository functions for ShopCart."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import sqlite3
 from typing import Optional
 
@@ -10,11 +10,16 @@ from shopcart.db.database import get_connection
 from shopcart.realtime import publish_product_event
 from shopcart.utils import format_php
 from shopcart.db.models import (
+    AnalyticsSummary,
     CartItemRecord,
     CategoryRecord,
+    CategoryRevenuePoint,
+    CustomerSpendRow,
+    DailyRevenuePoint,
     OrderItemRecord,
     OrderRecord,
     ProductRecord,
+    ProductSalesRow,
     UserRecord,
 )
 
@@ -843,3 +848,284 @@ def clamp_cart_to_stock(user_id: int) -> list[str]:
             conn.execute("ROLLBACK;")
             raise
     return notices
+
+
+# ---------------------------------------------------------------------------
+# Admin Analytics Aggregations
+# ---------------------------------------------------------------------------
+
+
+def _fmt_ts(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _pct_change_label(current: float, previous: float, has_prev: bool) -> str:
+    if not has_prev:
+        return "All-time total"
+    if previous <= 0:
+        if current > 0:
+            return "+100.0% vs prev period"
+        return "0.0% vs prev period"
+    pct = ((current - previous) / previous) * 100.0
+    sign = "+" if pct > 0 else ""
+    return f"{sign}{pct:.1f}% vs prev period"
+
+
+def _query_kpi_totals(
+    conn: sqlite3.Connection, start_ts: Optional[str], end_ts: Optional[str]
+) -> tuple[float, int, float, int]:
+    """Return (total_revenue, orders_count, avg_order_value, items_sold) for Completed orders."""
+    if start_ts is not None and end_ts is not None:
+        date_clause = "AND o.created_at >= ? AND o.created_at < ?"
+        params: tuple = ("Completed", start_ts, end_ts)
+    else:
+        date_clause = ""
+        params = ("Completed",)
+
+    row = conn.execute(
+        f"""
+        SELECT
+            COALESCE(SUM(o.total_amount), 0.0) AS total_revenue,
+            COUNT(*) AS orders_count
+        FROM orders o
+        WHERE o.status = ? {date_clause};
+        """,
+        params,
+    ).fetchone()
+    total_rev = round(float(row["total_revenue"]), 2)
+    orders_cnt = int(row["orders_count"])
+    aov = round(total_rev / orders_cnt, 2) if orders_cnt > 0 else 0.0
+
+    items_row = conn.execute(
+        f"""
+        SELECT COALESCE(SUM(oi.quantity), 0) AS items_sold
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE o.status = ? {date_clause};
+        """,
+        params,
+    ).fetchone()
+    items_sold = int(items_row["items_sold"])
+    return total_rev, orders_cnt, aov, items_sold
+
+
+def get_analytics_summary(
+    date_range: str = "30d",
+    now_utc: Optional[datetime] = None,
+) -> AnalyticsSummary:
+    """Compute Completed-order analytics for Today, 7d, 30d, or All time."""
+    now = now_utc or datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    tomorrow_start = today_start + timedelta(days=1)
+
+    if date_range == "today":
+        cur_start: Optional[datetime] = today_start
+        cur_end: Optional[datetime] = tomorrow_start
+        prev_start: Optional[datetime] = today_start - timedelta(days=1)
+        prev_end: Optional[datetime] = today_start
+        num_days = 1
+    elif date_range == "7d":
+        cur_start = today_start - timedelta(days=6)
+        cur_end = tomorrow_start
+        prev_start = cur_start - timedelta(days=7)
+        prev_end = cur_start
+        num_days = 7
+    elif date_range == "30d":
+        cur_start = today_start - timedelta(days=29)
+        cur_end = tomorrow_start
+        prev_start = cur_start - timedelta(days=30)
+        prev_end = cur_start
+        num_days = 30
+    else:
+        cur_start = None
+        cur_end = None
+        prev_start = None
+        prev_end = None
+        num_days = 0
+
+    start_ts = _fmt_ts(cur_start) if cur_start else None
+    end_ts = _fmt_ts(cur_end) if cur_end else None
+
+    if start_ts is not None and end_ts is not None:
+        date_clause = "AND o.created_at >= ? AND o.created_at < ?"
+        params: tuple = ("Completed", start_ts, end_ts)
+    else:
+        date_clause = ""
+        params = ("Completed",)
+
+    with get_connection() as conn:
+        total_rev, orders_cnt, aov, items_sold = _query_kpi_totals(conn, start_ts, end_ts)
+
+        has_prev = prev_start is not None and prev_end is not None
+        if has_prev and prev_start is not None and prev_end is not None:
+            p_rev, p_orders, p_aov, p_items = _query_kpi_totals(
+                conn, _fmt_ts(prev_start), _fmt_ts(prev_end)
+            )
+        else:
+            p_rev, p_orders, p_aov, p_items = 0.0, 0, 0.0, 0
+
+        # Daily revenue with empty-day zero filling
+        daily_rows = conn.execute(
+            f"""
+            SELECT
+                substr(o.created_at, 1, 10) AS order_day,
+                COALESCE(SUM(o.total_amount), 0.0) AS revenue,
+                COUNT(*) AS orders_count
+            FROM orders o
+            WHERE o.status = ? {date_clause}
+            GROUP BY order_day
+            ORDER BY order_day ASC;
+            """,
+            params,
+        ).fetchall()
+        daily_map = {
+            r["order_day"]: (round(float(r["revenue"]), 2), int(r["orders_count"]))
+            for r in daily_rows
+        }
+
+        daily_points: list[DailyRevenuePoint] = []
+        if num_days > 0 and cur_start is not None:
+            for offset in range(num_days):
+                day_str = (cur_start + timedelta(days=offset)).strftime("%Y-%m-%d")
+                rev, cnt = daily_map.get(day_str, (0.0, 0))
+                daily_points.append(DailyRevenuePoint(date=day_str, revenue=rev, orders=cnt))
+        else:
+            if daily_map:
+                min_day = datetime.strptime(min(daily_map.keys()), "%Y-%m-%d").replace(
+                    tzinfo=timezone.utc
+                )
+                span = max(1, (today_start - min_day).days + 1)
+                for offset in range(span):
+                    day_str = (min_day + timedelta(days=offset)).strftime("%Y-%m-%d")
+                    rev, cnt = daily_map.get(day_str, (0.0, 0))
+                    daily_points.append(DailyRevenuePoint(date=day_str, revenue=rev, orders=cnt))
+
+        # Product sales (best sellers + top 5)
+        prod_rows = conn.execute(
+            f"""
+            SELECT
+                oi.product_id AS product_id,
+                COALESCE(p.name, oi.product_name) AS product_name,
+                COALESCE(c.name, 'Uncategorized') AS category_name,
+                SUM(oi.quantity) AS units_sold,
+                SUM(oi.line_total) AS revenue
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN products p ON p.id = oi.product_id
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE o.status = ? {date_clause}
+            GROUP BY oi.product_id, product_name, category_name
+            ORDER BY units_sold DESC, revenue DESC;
+            """,
+            params,
+        ).fetchall()
+        best_sellers = [
+            ProductSalesRow(
+                product_id=int(r["product_id"]),
+                product_name=r["product_name"],
+                category_name=r["category_name"],
+                units_sold=int(r["units_sold"]),
+                revenue=round(float(r["revenue"]), 2),
+                revenue_display=format_php(float(r["revenue"])),
+            )
+            for r in prod_rows
+        ]
+        top_products = best_sellers[:5]
+
+        # Revenue by category
+        cat_rows = conn.execute(
+            f"""
+            SELECT
+                c.name AS category_name,
+                COALESCE(SUM(oi.line_total), 0.0) AS revenue,
+                COALESCE(SUM(oi.quantity), 0) AS units_sold
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            JOIN products p ON p.id = oi.product_id
+            JOIN categories c ON c.id = p.category_id
+            WHERE o.status = ? {date_clause}
+            GROUP BY c.id, c.name
+            ORDER BY revenue DESC;
+            """,
+            params,
+        ).fetchall()
+        category_revenue = [
+            CategoryRevenuePoint(
+                category=r["category_name"],
+                revenue=round(float(r["revenue"]), 2),
+                units_sold=int(r["units_sold"]),
+            )
+            for r in cat_rows
+        ]
+
+        # Active products with zero completed sales in the selected period
+        sold_ids = {p.product_id for p in best_sellers}
+        active_rows = conn.execute(
+            """
+            SELECT p.id AS product_id, p.name AS product_name, c.name AS category_name
+            FROM products p
+            JOIN categories c ON c.id = p.category_id
+            WHERE p.is_archived = 0
+            ORDER BY p.name ASC;
+            """
+        ).fetchall()
+        zero_sales_products = [
+            ProductSalesRow(
+                product_id=int(r["product_id"]),
+                product_name=r["product_name"],
+                category_name=r["category_name"],
+                units_sold=0,
+                revenue=0.0,
+                revenue_display=format_php(0.0),
+            )
+            for r in active_rows
+            if int(r["product_id"]) not in sold_ids
+        ]
+
+        # Top 5 customers by spend
+        cust_rows = conn.execute(
+            f"""
+            SELECT
+                o.user_id AS user_id,
+                o.customer_name AS customer_name,
+                o.customer_email AS customer_email,
+                COUNT(*) AS orders_count,
+                COALESCE(SUM(o.total_amount), 0.0) AS total_spend
+            FROM orders o
+            WHERE o.status = ? {date_clause}
+            GROUP BY o.user_id, o.customer_name, o.customer_email
+            ORDER BY total_spend DESC, orders_count DESC
+            LIMIT 5;
+            """,
+            params,
+        ).fetchall()
+        top_customers = [
+            CustomerSpendRow(
+                user_id=int(r["user_id"]),
+                customer_name=r["customer_name"],
+                customer_email=r["customer_email"],
+                orders_count=int(r["orders_count"]),
+                total_spend=round(float(r["total_spend"]), 2),
+                total_spend_display=format_php(float(r["total_spend"])),
+            )
+            for r in cust_rows
+        ]
+
+    return AnalyticsSummary(
+        total_revenue=total_rev,
+        total_revenue_display=format_php(total_rev),
+        orders_count=orders_cnt,
+        avg_order_value=aov,
+        avg_order_value_display=format_php(aov),
+        items_sold=items_sold,
+        revenue_change_label=_pct_change_label(total_rev, p_rev, has_prev),
+        orders_change_label=_pct_change_label(float(orders_cnt), float(p_orders), has_prev),
+        aov_change_label=_pct_change_label(aov, p_aov, has_prev),
+        items_change_label=_pct_change_label(float(items_sold), float(p_items), has_prev),
+        daily_revenue=daily_points,
+        top_products=top_products,
+        category_revenue=category_revenue,
+        best_sellers=best_sellers,
+        zero_sales_products=zero_sales_products,
+        top_customers=top_customers,
+    )
